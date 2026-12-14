@@ -12,3 +12,6 @@ verify_jwt = false
 # Public help form accepts signed-out visitors. The function validates and stores the request server-side.
 [functions.support-request]
 verify_jwt = false
+# Cron-triggered 1-day-before-expiry reminder runner; verifies CRON_SECRET, service role, or platform_admins JWT inside the function.
+[functions.expiry-reminders]
+verify_jwt = false

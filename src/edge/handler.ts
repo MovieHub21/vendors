@@ -134,8 +134,10 @@ export async function handlePublicRequest(request: Request, deps: EdgeDeps): Pro
       }
       const preloaded: PreloadedPage = { path, search: url.search, status: result.status, data: result.data };
       const out = deps.render(path + url.search, preloaded);
-      const extra: Record<string, string> = { "Cache-Control": result.status === 404 ? NOT_FOUND_CACHE : HTML_CACHE };
-      if (result.status === 404) extra["X-Robots-Tag"] = "noindex";
+      const extra: Record<string, string> = {
+        "Cache-Control": result.status === 404 ? NOT_FOUND_CACHE : result.status === 503 ? "no-store" : HTML_CACHE,
+      };
+      if (result.status === 404 || result.status === 503) extra["X-Robots-Tag"] = "noindex";
       const response = html(
         request,
         injectIntoTemplate(template, { head: out.head, html: out.html, preloaded }),

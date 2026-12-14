@@ -39,7 +39,7 @@ supabase login
 supabase link --project-ref YOUR-PROJECT-REF
 cp supabase/functions/.env.example supabase/functions/.env      # fill in PAYSTACK_SECRET_KEY and SITE_URL
 supabase secrets set --env-file supabase/functions/.env
-supabase functions deploy me check-slug create-store update-store-seo subscription-initialize subscription-verify paystack-webhook place-order record-sale update-order-status record-payment order-receipt order-invoice save-document-template save-payment-details dashboard-summary save-product product-action update-order-item-prices expenses profit-loss
+supabase functions deploy me check-slug create-store update-store-seo subscription-initialize subscription-verify paystack-webhook admin-console place-order record-sale update-order-status record-payment order-receipt order-invoice save-document-template save-payment-details dashboard-summary save-product product-action update-order-item-prices expenses profit-loss
 ```
 
 `SUPABASE_URL` and the Supabase keys are injected automatically. Never put the secret key in the website's `.env`.
@@ -72,12 +72,15 @@ All functions need `Authorization: Bearer <user session token>` (the website add
 | `subscription-initialize` | Starts a Paystack checkout for the plan; the price comes from the database                        |
 | `subscription-verify`     | `{reference}` → confirms the payment with Paystack (used on the return page)                      |
 | `paystack-webhook`        | Paystack → us. Signature-checked, re-verified, idempotent                                         |
+| `admin-console`           | Admin operations, including audited vendor access grants and revocations that do not alter payment records |
 
 ## Security model
 
 - **Row Level Security** on every table. Browsers can `select` their own rows only; there are no insert/update/delete policies, and those privileges are also revoked. The public sees only `public_stores` (published, active stores; never the owner id).
 - **The service/secret key lives only in edge-function secrets.** The website uses the publishable key.
 - **Payments are never trusted from the browser or the webhook body.** Every confirmation is re-checked with Paystack's API, then Postgres compares the amount and currency to the stored payment _and_ the plan price (`apply_successful_payment`). Applying the same reference twice changes nothing.
+- **Admin access grants are separate from payments.** An admin with Vendors permission can grant a vendor a reasoned access period; the grant is recorded in `admin_audit_log` and does not create a payment row.
+- **Access grant revocations are audited separately.** Removing a grant removes only its granted days from the subscription end date; Paystack payment rows remain unchanged.
 - **Webhook signature** (`Paystack-Signature`, timestamped HMAC-SHA512 with the mode-specific webhook signing secret, constant-time) is required; legacy `x-paystack-signature` is supported during migration. Every delivery is logged once in `webhook_events`.
 - **Store usernames** are enforced in the database (format, reserved words, unique, frozen after creation), so no client or function bug can create a bad one.
 - **CORS** only allows `SITE_URL`, localhost and `ALLOWED_ORIGINS`.

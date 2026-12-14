@@ -16,6 +16,7 @@ export interface DirectoryQuery {
 
 export interface PublicApi {
   getStore(slug: string): Promise<VendorStore | null>;
+  isStoreTemporarilyUnavailable(slug: string): Promise<boolean>;
   listProducts(storeSlug: string, opts?: { limit?: number }): Promise<Product[]>;
   searchProducts(storeSlug: string, query: string, opts?: { limit?: number }): Promise<Product[]>;
   getProduct(storeSlug: string, productSlug: string): Promise<Product | null>;
@@ -142,6 +143,21 @@ export function createRestApi(config: { url: string; key: string; fetch?: typeof
       const r = await rows("public_stores", { select: "*", slug: `eq.${slug}`, limit: "1" });
       if (r[0]) return toStore(r[0]);
       return MOCK_STORES.find((s) => s.slug === slug) ?? null;
+    },
+    async isStoreTemporarilyUnavailable(slug) {
+      if (!isSafeSlug(slug)) return false;
+      const res = await doFetch(`${base}/rpc/store_link_temporarily_unavailable`, {
+        method: "POST",
+        headers: {
+          apikey: config.key,
+          Authorization: `Bearer ${config.key}`,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify({ p_slug: slug }),
+      });
+      if (!res.ok) throw new Error(`Public data request failed (store availability: ${res.status})`);
+      return (await res.json()) === true;
     },
     async listProducts(storeSlug, opts = {}) {
       if (!isSafeSlug(storeSlug)) return [];
@@ -318,6 +334,7 @@ export function createMemoryApi(data: {
   };
   return {
     getStore: async (slug) => (isReservedSlug(slug) ? null : visible(slug)),
+    isStoreTemporarilyUnavailable: async () => false,
     listProducts: async (storeSlug, opts = {}) =>
       data.products.filter((p) => p.storeSlug === storeSlug).slice(0, opts.limit ?? 60),
     searchProducts: async (storeSlug, query, opts = {}) => {

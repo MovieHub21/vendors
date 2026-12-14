@@ -32,11 +32,12 @@ export type PageData =
       q: string;
       indexable: boolean;
     }
-  | { kind: "notFound" };
+  | { kind: "notFound" }
+  | { kind: "storeUnavailable"; storeSlug: string };
 
 export type DirectoryScope = { type: "all" } | { type: "facet"; facet: DirectoryFacet };
 
-export type LoadResult = { status: 200 | 404; data: PageData } | { status: 301; redirect: string };
+export type LoadResult = { status: 200 | 404 | 503; data: PageData } | { status: 301; redirect: string };
 
 /** Pure URL → route. Returns null for anything that is not a dynamic public page (marketing pages, assets, account pages). */
 export function matchPublicRoute(pathname: string): PublicRoute | null {
@@ -59,11 +60,17 @@ export function matchPublicRoute(pathname: string): PublicRoute | null {
 
 const NOT_FOUND: LoadResult = { status: 404, data: { kind: "notFound" } };
 
+async function missingStoreResult(storeSlug: string, api: PublicApi): Promise<LoadResult> {
+  return (await api.isStoreTemporarilyUnavailable(storeSlug))
+    ? { status: 503, data: { kind: "storeUnavailable", storeSlug } }
+    : NOT_FOUND;
+}
+
 export async function loadPageData(match: PublicRoute, search: string, api: PublicApi): Promise<LoadResult> {
   switch (match.route) {
     case "store": {
       const store = await api.getStore(match.storeSlug);
-      if (!store) return NOT_FOUND;
+      if (!store) return missingStoreResult(match.storeSlug, api);
       return {
         status: 200,
         data: { kind: "store", store, products: await api.listProducts(store.slug, { limit: HOME_PRODUCT_LIMIT }) },
@@ -71,7 +78,7 @@ export async function loadPageData(match: PublicRoute, search: string, api: Publ
     }
     case "storeProducts": {
       const store = await api.getStore(match.storeSlug);
-      if (!store) return NOT_FOUND;
+      if (!store) return missingStoreResult(match.storeSlug, api);
       return {
         status: 200,
         data: { kind: "storeProducts", store, products: await api.listProducts(store.slug, { limit: 200 }) },
@@ -79,12 +86,12 @@ export async function loadPageData(match: PublicRoute, search: string, api: Publ
     }
     case "storeAbout": {
       const store = await api.getStore(match.storeSlug);
-      return store ? { status: 200, data: { kind: "storeAbout", store } } : NOT_FOUND;
+      return store ? { status: 200, data: { kind: "storeAbout", store } } : missingStoreResult(match.storeSlug, api);
     }
     case "product": {
       // The store and product are looked up TOGETHER: a product is never shown under a store that does not own it.
       const store = await api.getStore(match.storeSlug);
-      if (!store) return NOT_FOUND;
+      if (!store) return missingStoreResult(match.storeSlug, api);
       const product = await api.getProduct(store.slug, match.productSlug);
       if (!product) {
         const renamed = await api.getProductRedirect(store.slug, match.productSlug);

@@ -2,15 +2,18 @@ import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link } from "react-router-dom";
 import { adminCall } from "../services/api";
 import { Seo } from "../components/Seo";
+import { AdminCommunications, type EmailLog, type EmailRecipient, type EmailSummary } from "../components/AdminCommunications";
 
-type Tab = "overview" | "vendors" | "payments" | "support" | "activity" | "admins";
+type Tab = "overview" | "vendors" | "payments" | "support" | "communications" | "activity" | "admins";
 type AdminPage = Exclude<Tab, "admins">;
 type AdminMember = { user_id: string; email: string; role: "super_admin" | "admin"; permissions: AdminPage[]; added_at: string; added_by: string | null };
 type Metrics = Record<string, number>;
+type AccessGrant = { grant_id: string; days_granted: number; granted_at: string };
 type Vendor = {
   store_id: string; owner_id: string; store_name: string; slug: string; category: string; store_status: string;
   is_published: boolean; store_created_at: string; full_name: string; email: string;
   subscription_status: string | null; plan_code: string | null; current_period_end: string | null;
+  access_grants: AccessGrant[];
 };
 type SupportRequest = {
   id: string; name: string; email: string; phone: string | null; topic: string; message: string; status: string; admin_note: string;
@@ -27,13 +30,14 @@ type AuditEntry = { id: string; actor_name: string; action: string; target_type:
 
 const TABS: { id: Tab; label: string }[] = [
   { id: "overview", label: "Overview" }, { id: "vendors", label: "Vendors" }, { id: "payments", label: "Payments" },
-  { id: "support", label: "Support" }, { id: "activity", label: "Admin activity" }, { id: "admins", label: "Admin access" },
+  { id: "support", label: "Support" }, { id: "communications", label: "Communications" }, { id: "activity", label: "Admin activity" }, { id: "admins", label: "Admin access" },
 ];
 const ADMIN_PERMISSION_OPTIONS: { id: AdminPage; label: string; description: string }[] = [
   { id: "overview", label: "Overview", description: "Platform totals and activity metrics" },
-  { id: "vendors", label: "Vendors", description: "Search accounts and suspend or reactivate stores" },
+  { id: "vendors", label: "Vendors", description: "Search accounts, grant access, and manage store status" },
   { id: "payments", label: "Payments", description: "Subscription payment attempts and provider events" },
   { id: "support", label: "Support", description: "Read and manage customer and vendor requests" },
+  { id: "communications", label: "Communications", description: "Send emails to users and manage email exclusions" },
   { id: "activity", label: "Admin activity", description: "Review administrative action history" },
 ];
 const date = (value?: string | null) => value ? new Date(value).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short" }) : "—";
@@ -47,6 +51,10 @@ export default function AdminConsole() {
   const [payments, setPayments] = useState<Payment[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookEvent[]>([]);
   const [requests, setRequests] = useState<SupportRequest[]>([]);
+  const [emailRecipients, setEmailRecipients] = useState<EmailRecipient[]>([]);
+  const [emailLogs, setEmailLogs] = useState<EmailLog[]>([]);
+  const [emailSummary, setEmailSummary] = useState<EmailSummary>({ total_users: 0, reachable_users: 0, opted_out_users: 0 });
+  const [expiringCount, setExpiringCount] = useState(0);
   const [activity, setActivity] = useState<AuditEntry[]>([]);
   const [admins, setAdmins] = useState<AdminMember[]>([]);
   const [adminDrafts, setAdminDrafts] = useState<Record<string, { permissions: AdminPage[]; reason: string }>>({});
@@ -61,6 +69,11 @@ export default function AdminConsole() {
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [page, setPage] = useState(0);
   const [suspendTarget, setSuspendTarget] = useState<Vendor | null>(null);
+  const [grantTarget, setGrantTarget] = useState<Vendor | null>(null);
+  const [grantDays, setGrantDays] = useState("30");
+  const [grantReason, setGrantReason] = useState("");
+  const [revokeTarget, setRevokeTarget] = useState<{ vendor: Vendor; grant: AccessGrant } | null>(null);
+  const [revokeReason, setRevokeReason] = useState("");
   const [pendingStoreStatus, setPendingStoreStatus] = useState<"active" | "suspended">("suspended");
   const [reason, setReason] = useState("");
   const [supportDraft, setSupportDraft] = useState<Record<string, { status: string; note: string }>>({});
@@ -105,6 +118,12 @@ export default function AdminConsole() {
       setRequests(rows);
       setSupportDraft((current) => Object.fromEntries(rows.map((row) => [row.id, current[row.id] ?? { status: row.status, note: row.admin_note }])));
     }
+    if (tab === "communications") {
+      setEmailRecipients((result.data.recipients ?? []) as EmailRecipient[]);
+      setEmailLogs((result.data.logs ?? []) as EmailLog[]);
+      setExpiringCount(Number(result.data.expiring_count ?? 0));
+      setEmailSummary((result.data.summary as EmailSummary) ?? { total_users: 0, reachable_users: 0, opted_out_users: 0 });
+    }
     if (tab === "activity") setActivity((result.data.actions ?? []) as AuditEntry[]);
     if (tab === "admins") {
       const rows = (result.data.admins ?? []) as AdminMember[];
@@ -124,6 +143,27 @@ export default function AdminConsole() {
     setBusy("");
     if (!result.ok) { setError(result.message); return; }
     setSuspendTarget(null); setReason(""); await load();
+  };
+
+  const grantVendorAccess = async (event: FormEvent<HTMLFormElement>, vendor: Vendor) => {
+    event.preventDefault();
+    const days = Number(grantDays);
+    if (!Number.isInteger(days) || days < 1 || days > 3650 || grantReason.trim().length < 5) return;
+    setBusy(`grant-${vendor.store_id}`); setError("");
+    const result = await adminCall("grant_vendor_access", { owner_id: vendor.owner_id, days, reason: grantReason });
+    setBusy("");
+    if (!result.ok) { setError(result.message); return; }
+    setGrantTarget(null); setGrantDays("30"); setGrantReason(""); await load();
+  };
+
+  const revokeVendorAccess = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!revokeTarget || revokeReason.trim().length < 5) return;
+    setBusy(`revoke-${revokeTarget.grant.grant_id}`); setError("");
+    const result = await adminCall("revoke_vendor_access", { grant_id: revokeTarget.grant.grant_id, reason: revokeReason });
+    setBusy("");
+    if (!result.ok) { setError(result.message); return; }
+    setRevokeTarget(null); setRevokeReason(""); await load();
   };
 
   const updateTicket = async (event: FormEvent<HTMLFormElement>, request: SupportRequest) => {
@@ -210,14 +250,43 @@ export default function AdminConsole() {
                 <div className="admin-vendor-main"><div><h2>{vendor.store_name}</h2><a href={`/${encodeURIComponent(vendor.slug)}`} target="_blank" rel="noreferrer">/{vendor.slug}</a></div><span className={`admin-status ${vendor.store_status === "suspended" ? "is-danger" : "is-good"}`}>{title(vendor.store_status)}</span></div>
                 <div className="admin-vendor-grid">
                   <div><small>Vendor</small><b>{vendor.full_name || "Name not provided"}</b><span>{vendor.email}</span></div>
-                  <div><small>Subscription</small><b>{vendor.subscription_status ? title(vendor.subscription_status) : "No subscription"} · {vendor.plan_code ?? "—"}</b><span>Renews / ends {date(vendor.current_period_end)}</span></div>
+                  <div><small>Subscription</small><b>{vendor.subscription_status ? title(vendor.subscription_status) : "No subscription"} · {vendor.plan_code ?? "—"}</b>{(vendor.subscription_status === "expired" || (vendor.subscription_status && ["active", "trialing"].includes(vendor.subscription_status) && vendor.current_period_end && new Date(vendor.current_period_end).getTime() <= Date.now())) && <span className="admin-status is-danger">Subscription expired</span>}<span>Renews / ends {date(vendor.current_period_end)}</span></div>
                   <div><small>Store</small><b>{vendor.category || "Uncategorised"}</b><span>{vendor.is_published ? "Published" : "Unpublished"} · Joined {date(vendor.store_created_at)}</span></div>
                 </div>
                 {suspendTarget?.store_id === vendor.store_id ? <form className="admin-reason-form" onSubmit={(event) => { event.preventDefault(); void updateStore(vendor, pendingStoreStatus); }}>
                   <label htmlFor={`suspend-reason-${vendor.store_id}`}>Reason for {pendingStoreStatus === "suspended" ? "suspending" : "reactivating"} this vendor/store</label>
                   <textarea id={`suspend-reason-${vendor.store_id}`} minLength={5} maxLength={1000} required value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Add a clear reason for the audit record" />
                   <div><button className={`admin-button ${pendingStoreStatus === "suspended" ? "admin-button-danger" : ""}`} type="submit" disabled={busy === vendor.store_id || reason.trim().length < 5}>{busy === vendor.store_id ? "Saving…" : `Confirm ${pendingStoreStatus === "suspended" ? "suspension" : "reactivation"}`}</button><button className="admin-button admin-button-quiet" type="button" onClick={() => { setSuspendTarget(null); setReason(""); }}>Cancel</button></div>
-                </form> : <div className="admin-vendor-actions">{vendor.store_status === "suspended" ? <button className="admin-button" type="button" onClick={() => { setPendingStoreStatus("active"); setSuspendTarget(vendor); setReason(""); }}>Reactivate store</button> : <button className="admin-button admin-button-danger-outline" type="button" onClick={() => { setPendingStoreStatus("suspended"); setSuspendTarget(vendor); setReason(""); }}>Suspend vendor/store</button>}</div>}
+                </form> : grantTarget?.store_id === vendor.store_id ? <form className="admin-reason-form admin-grant-form" onSubmit={(event) => void grantVendorAccess(event, vendor)}>
+                  <p>Grant subscription access without recording a payment. Access extends from the current end date when the vendor is already active.</p>
+                  <label htmlFor={`grant-days-${vendor.store_id}`}>Access period in days
+                    <input id={`grant-days-${vendor.store_id}`} type="number" min={1} max={3650} step={1} required value={grantDays} onChange={(event) => setGrantDays(event.target.value)} />
+                  </label>
+                  <div className="admin-grant-period-help">
+                    <span>Choose a shorter period or enter any number from 1 to 3,650 days.</span>
+                    <div aria-label="Common access periods">
+                      {[1, 7, 30].map((days) => <button key={days} type="button" className={grantDays === String(days) ? "is-selected" : ""} onClick={() => setGrantDays(String(days))}>{days} day{days === 1 ? "" : "s"}</button>)}
+                    </div>
+                  </div>
+                  <label htmlFor={`grant-reason-${vendor.store_id}`}>Reason for granting access</label>
+                  <textarea id={`grant-reason-${vendor.store_id}`} minLength={5} maxLength={1000} required value={grantReason} onChange={(event) => setGrantReason(event.target.value)} placeholder="Add a clear reason for the audit record" />
+                  <div><button className="admin-button" type="submit" disabled={busy === `grant-${vendor.store_id}` || !Number.isInteger(Number(grantDays)) || Number(grantDays) < 1 || Number(grantDays) > 3650 || grantReason.trim().length < 5}>{busy === `grant-${vendor.store_id}` ? "Granting access…" : "Confirm access grant"}</button><button className="admin-button admin-button-quiet" type="button" onClick={() => { setGrantTarget(null); setGrantReason(""); }}>Cancel</button></div>
+                </form> : <div className="admin-vendor-actions">
+                  <button className="admin-button" type="button" onClick={() => { setGrantTarget(vendor); setGrantDays("30"); setGrantReason(""); }}>Grant free access</button>
+                  {vendor.store_status === "suspended" ? <button className="admin-button" type="button" onClick={() => { setPendingStoreStatus("active"); setSuspendTarget(vendor); setReason(""); }}>Reactivate store</button> : <button className="admin-button admin-button-danger-outline" type="button" onClick={() => { setPendingStoreStatus("suspended"); setSuspendTarget(vendor); setReason(""); }}>Suspend vendor/store</button>}
+                </div>}
+                {vendor.access_grants?.length > 0 && <div className="admin-vendor-grants">
+                  <small>Admin-granted access</small>
+                  <p className="admin-grant-adjust-help">To change an existing grant, remove it here and grant the vendor the shorter period you want.</p>
+                  {vendor.access_grants.map((grant) => <div className="admin-vendor-grant" key={grant.grant_id}>
+                    <span>{grant.days_granted} days · granted {date(grant.granted_at)}</span>
+                    {revokeTarget?.grant.grant_id === grant.grant_id ? <form className="admin-reason-form" onSubmit={(event) => void revokeVendorAccess(event)}>
+                      <label htmlFor={`revoke-reason-${grant.grant_id}`}>Reason for removing this access</label>
+                      <textarea id={`revoke-reason-${grant.grant_id}`} minLength={5} maxLength={1000} required value={revokeReason} onChange={(event) => setRevokeReason(event.target.value)} placeholder="Add a clear reason for the audit record" />
+                      <div><button className="admin-button admin-button-danger" type="submit" disabled={busy === `revoke-${grant.grant_id}` || revokeReason.trim().length < 5}>{busy === `revoke-${grant.grant_id}` ? "Removing…" : "Confirm removal"}</button><button className="admin-button admin-button-quiet" type="button" onClick={() => { setRevokeTarget(null); setRevokeReason(""); }}>Cancel</button></div>
+                    </form> : <button className="admin-button admin-button-danger-outline" type="button" onClick={() => { setRevokeTarget({ vendor, grant }); setRevokeReason(""); }}>Remove all {grant.days_granted} granted days</button>}
+                  </div>)}
+                </div>}
               </article>)}
             </div>}
             <div className="admin-pagination"><button type="button" className="admin-button admin-button-quiet" disabled={page === 0} onClick={() => setPage((p) => p - 1)}>Previous</button><span>Page {page + 1}</span><button type="button" className="admin-button admin-button-quiet" disabled={vendors.length < 50} onClick={() => setPage((p) => p + 1)}>Next</button></div>
@@ -240,6 +309,17 @@ export default function AdminConsole() {
               </article>;
             })}</div>}
           </>}
+
+          {!loading && !forbidden && tab === "communications" && (
+            <AdminCommunications
+              recipients={emailRecipients}
+              logs={emailLogs}
+              summary={emailSummary}
+              expiringCount={expiringCount}
+              onRefresh={load}
+              onError={setError}
+            />
+          )}
 
           {!loading && !forbidden && tab === "activity" && <div className="admin-panel"><h2>Administrative actions</h2><p className="admin-intro">Recent platform changes, including actor, target and the recorded reason.</p>{activity.length === 0 ? <p className="admin-muted">No administrative actions recorded yet.</p> : <ul className="admin-activity">{activity.map((entry) => <li key={entry.id}><div className="admin-activity-head"><strong>{title(entry.action)}</strong><time>{date(entry.created_at)}</time></div><p>{entry.actor_name} · {title(entry.target_type)} · {entry.target_id}</p><blockquote>{entry.reason}</blockquote>{Object.keys(entry.details ?? {}).length > 0 && <small>{Object.entries(entry.details).map(([key, value]) => `${title(key)}: ${String(value)}`).join(" · ")}</small>}</li>)}</ul>}</div>}
 

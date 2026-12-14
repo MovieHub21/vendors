@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState, type CSSProperties } from "react";
-import { Navigate, useLocation } from "react-router-dom";
+import { Link, Navigate, useLocation } from "react-router-dom";
 import { getClientApi } from "../../data/clientApi";
+import { Seo } from "../../components/Seo";
 import { MarketingShell } from "../../layouts/MarketingLayout";
 import { loadPageData, matchPublicRoute, type LoadResult, type PageData, type PublicRoute } from "../../ssr/pageData";
 import { PreloadedPageContext } from "../../ssr/PreloadedPage";
@@ -10,6 +11,41 @@ import { ProductDetail } from "./ProductDetail";
 import { StoreAbout } from "./StoreAbout";
 import { StoreHome } from "./StoreHome";
 import { StoreProducts } from "./StoreProducts";
+import { SITE } from "../../lib/site";
+import { Clock3 } from "lucide-react";
+
+function UnavailableStorefront() {
+  return (
+    <div className="sf sf-unavailable">
+      <a className="skip-link" href="#main">Skip to content</a>
+      <header className="sf-header">
+        <div className="container sf-header-inner">
+          <Link to="/" className="sf-brand">{SITE.name}</Link>
+          <span className="sf-unavailable-header-note">Online store</span>
+        </div>
+      </header>
+      <main id="main" className="sf-unavailable-main">
+        <div className="container">
+          <section className="sf-unavailable-card" aria-labelledby="store-unavailable-title">
+            <span className="sf-unavailable-icon" aria-hidden="true"><Clock3 size={22} strokeWidth={1.8} /></span>
+            <span className="sf-unavailable-kicker">Store temporarily unavailable</span>
+            <h1 id="store-unavailable-title">This store link is temporarily unavailable.</h1>
+            <p className="sf-unavailable-customer-copy">Please check back soon. We hope to have this storefront available again shortly.</p>
+            <div className="sf-unavailable-owner-note">
+              <strong>For the store owner</strong>
+              <p>If you manage this store, a quick review of your storefront settings may help bring it back online. You can sign in whenever convenient.</p>
+              <Link to="/login">Sign in to Sellsharp</Link>
+            </div>
+            <Link to="/" className="sf-unavailable-home">Explore Sellsharp</Link>
+          </section>
+        </div>
+      </main>
+      <footer className="sf-footer">
+        <div className="container sf-footer-inner"><span>Online store powered by {SITE.name}</span><Link to="/">{SITE.tagline}</Link></div>
+      </footer>
+    </div>
+  );
+}
 
 function View({ data }: { data: PageData }) {
   switch (data.kind) {
@@ -38,6 +74,18 @@ function View({ data }: { data: PageData }) {
         <MarketingShell>
           <NotFound />
         </MarketingShell>
+      );
+    case "storeUnavailable":
+      return (
+        <>
+          <Seo seo={{
+            title: "Store temporarily unavailable",
+            description: "This store is temporarily unavailable. Please check back later.",
+            path: `/${data.storeSlug}`,
+            noindex: true,
+          }} />
+          <UnavailableStorefront />
+        </>
       );
   }
 }

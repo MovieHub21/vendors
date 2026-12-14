@@ -63,6 +63,13 @@
 .login-link:hover {
   color: var(--tx-172337);
 }
+.nav-logout {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  cursor: pointer;
+}
 .nav-actions {
   display: flex;
   align-items: center;

@@ -182,6 +182,20 @@
   gap: 16px;
   flex-wrap: wrap;
 }
+.sf-unavailable { background: var(--color-band); }
+.sf-unavailable-header-note { color: var(--color-muted); font-size: 12px; font-weight: 650; }
+.sf-unavailable-main { display: grid; flex: 1; align-items: center; padding: clamp(44px, 8vw, 96px) 0; }
+.sf-unavailable-card { width: min(100%, 680px); margin: 0 auto; padding: clamp(26px, 5vw, 52px); border: 1px solid var(--color-line); border-radius: 22px; background: var(--color-page); box-shadow: 0 20px 60px rgb(23 35 55 / 7%); text-align: center; }
+.sf-unavailable-icon { display: grid; width: 52px; height: 52px; margin: 0 auto 18px; place-items: center; border: 1px solid color-mix(in srgb, var(--color-accent) 28%, var(--color-line)); border-radius: 16px; color: var(--color-brand); background: color-mix(in srgb, var(--color-accent) 10%, var(--color-page)); }
+.sf-unavailable-kicker { color: var(--color-brand); font-size: 10px; font-weight: 800; letter-spacing: .13em; text-transform: uppercase; }
+.sf-unavailable-card h1 { margin: 12px 0 10px; font: 800 clamp(27px, 5vw, 39px) / 1.14 var(--font-display); letter-spacing: -1px; }
+.sf-unavailable-customer-copy { max-width: 470px; margin: 0 auto; color: var(--color-muted); font-size: 14px; line-height: 1.7; }
+.sf-unavailable-owner-note { margin-top: 30px; padding: 18px 20px; border: 1px solid var(--color-line); border-radius: 13px; background: var(--color-band); text-align: left; }
+.sf-unavailable-owner-note strong { font-size: 12px; }
+.sf-unavailable-owner-note p { margin: 6px 0 9px; color: var(--color-muted); font-size: 12px; line-height: 1.6; }
+.sf-unavailable-owner-note a { color: var(--color-brand); font-size: 12px; font-weight: 750; text-underline-offset: 3px; }
+.sf-unavailable-home { display: inline-flex; min-height: 42px; align-items: center; justify-content: center; margin-top: 22px; padding: 0 17px; border: 1px solid var(--color-line); border-radius: 10px; color: var(--color-ink); font-size: 12px; font-weight: 750; text-decoration: none; }
+.sf-unavailable-home:hover { border-color: var(--color-brand); }
 .sf-footer-chat { display: inline-flex; align-items: center; gap: 7px; color: var(--color-ink); font-weight: 700; text-decoration: none; }
 .sf-report-trigger { display: inline-flex; align-items: center; padding: 0; border: 0; color: var(--color-muted); background: none; font: 600 12px var(--font-body); cursor: pointer; }
 .sf-report-trigger:hover { color: var(--color-ink); text-decoration: underline; }
