@@ -396,9 +396,20 @@ Deno.serve(route(["POST"], async (req) => {
     throw new HttpError(400, "invalid_input", "Choose a valid admin action.");
   }
   if (action === "overview") {
-    const { data, error } = await db.rpc("admin_platform_metrics", { p_actor: user.id });
-    failDb(error);
-    return { metrics: data };
+    const [metricsRes, monthlyRes, allPaidRes] = await Promise.all([
+      db.rpc("admin_platform_metrics", { p_actor: user.id }),
+      db.rpc("admin_monthly_revenue", { p_actor: user.id, p_months: 12 }),
+      db.from("payments").select("amount_kobo").eq("status", "success"),
+    ]);
+    failDb(metricsRes.error);
+    failDb(monthlyRes.error);
+    failDb(allPaidRes.error);
+    const totalRevenueKobo = (allPaidRes.data ?? []).reduce((sum, row) => sum + Number(row.amount_kobo ?? 0), 0);
+    return {
+      metrics: metricsRes.data,
+      monthly_revenue: monthlyRes.data ?? [],
+      total_revenue_kobo: totalRevenueKobo,
+    };
   }
   if (action === "vendors") {
     const search = text(body.search, 120);

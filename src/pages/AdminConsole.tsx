@@ -8,6 +8,7 @@ type Tab = "overview" | "vendors" | "payments" | "support" | "communications" | 
 type AdminPage = Exclude<Tab, "admins">;
 type AdminMember = { user_id: string; email: string; role: "super_admin" | "admin"; permissions: AdminPage[]; added_at: string; added_by: string | null };
 type Metrics = Record<string, number>;
+type MonthlyRevenueRow = { month_key: string; month_label: string; revenue_kobo: number; payment_count: number };
 type AccessGrant = { grant_id: string; days_granted: number; granted_at: string };
 type Vendor = {
   store_id: string; owner_id: string; store_name: string; slug: string; category: string; store_status: string;
@@ -47,6 +48,8 @@ const title = (value: string) => value.replace(/_/g, " ").replace(/\b\w/g, (lett
 export default function AdminConsole() {
   const [tab, setTab] = useState<Tab>("overview");
   const [metrics, setMetrics] = useState<Metrics | null>(null);
+  const [monthlyRevenue, setMonthlyRevenue] = useState<MonthlyRevenueRow[]>([]);
+  const [totalRevenueKobo, setTotalRevenueKobo] = useState(0);
   const [vendors, setVendors] = useState<Vendor[]>([]);
   const [payments, setPayments] = useState<Payment[]>([]);
   const [webhooks, setWebhooks] = useState<WebhookEvent[]>([]);
@@ -110,7 +113,11 @@ export default function AdminConsole() {
       return;
     }
     setForbidden(false);
-    if (tab === "overview") setMetrics(result.data.metrics as Metrics);
+    if (tab === "overview") {
+      setMetrics(result.data.metrics as Metrics);
+      setMonthlyRevenue((result.data.monthly_revenue ?? []) as MonthlyRevenueRow[]);
+      setTotalRevenueKobo(Number(result.data.total_revenue_kobo ?? 0));
+    }
     if (tab === "vendors") setVendors((result.data.vendors ?? []) as Vendor[]);
     if (tab === "payments") { setPayments((result.data.payments ?? []) as Payment[]); setWebhooks((result.data.webhook_events ?? []) as WebhookEvent[]); }
     if (tab === "support") {
@@ -229,14 +236,58 @@ export default function AdminConsole() {
           {loading && <div className="admin-loading">Loading platform data…</div>}
 
           {!loading && !forbidden && tab === "overview" && metrics && <>
-            <p className="admin-intro">A high level view of vendor activity, subscriptions and support.</p>
+            <p className="admin-intro">A high level view of vendor activity, revenue, subscriptions and support.</p>
             <div className="admin-metrics">
+              <article className="admin-metric admin-metric-revenue">
+                <span>Revenue this month</span>
+                <strong>{money(monthlyRevenue[0]?.revenue_kobo ?? 0)}</strong>
+              </article>
+              <article className="admin-metric admin-metric-revenue">
+                <span>Total revenue (all time)</span>
+                <strong>{money(totalRevenueKobo)}</strong>
+              </article>
               {[
                 ["Vendor accounts", metrics.vendors], ["Live stores", metrics.published_stores], ["Active subscriptions", metrics.active_subscriptions],
                 ["Expired subscriptions", metrics.expired_subscriptions], ["Suspended stores", metrics.suspended_stores], ["Orders this month", metrics.orders_this_month],
                 ["Payment attempts · 30 days", metrics.payments_last_30_days], ["Open support requests", metrics.open_support_requests],
               ].map(([label, value]) => <article className="admin-metric" key={String(label)}><span>{label}</span><strong>{Number(value ?? 0).toLocaleString()}</strong></article>)}
             </div>
+
+            <div className="admin-panel admin-revenue-panel">
+              <div className="admin-revenue-head">
+                <div>
+                  <h2>Monthly website revenue</h2>
+                  <p className="admin-muted">Successful subscription payments grouped by month (WAT).</p>
+                </div>
+                <strong className="admin-revenue-total">{money(totalRevenueKobo)} total</strong>
+              </div>
+              {monthlyRevenue.length === 0 ? (
+                <p className="admin-muted">No monthly revenue data yet.</p>
+              ) : (() => {
+                const maxKobo = Math.max(1, ...monthlyRevenue.map((row) => Number(row.revenue_kobo ?? 0)));
+                return (
+                  <div className="admin-revenue-list">
+                    {monthlyRevenue.map((row) => {
+                      const kobo = Number(row.revenue_kobo ?? 0);
+                      const pct = kobo > 0 ? Math.max(3, Math.round((kobo / maxKobo) * 100)) : 0;
+                      return (
+                        <div className="admin-revenue-row" key={row.month_key}>
+                          <div className="admin-revenue-month">
+                            <b>{row.month_label}</b>
+                            <small>{row.payment_count} payment{row.payment_count === 1 ? "" : "s"}</small>
+                          </div>
+                          <div className="admin-revenue-bar-wrap" aria-hidden="true">
+                            <div className="admin-revenue-bar" style={{ width: `${pct}%` }} />
+                          </div>
+                          <strong className="admin-revenue-amt">{money(kobo)}</strong>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
+            </div>
+
             <div className="admin-panel admin-overview-note"><h2>Operations</h2><p>Use Vendors to review account and renewal status. Every store status change requires a reason and is recorded. Subscription payment attempts and provider webhook deliveries are available under Payments.</p></div>
           </>}
 

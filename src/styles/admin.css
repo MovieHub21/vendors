@@ -290,9 +290,28 @@
 .comm-log-recipient-pill.is-failed { border-color: #e8bcbc; background: #fff4f4; color: #9c3838; }
 .comm-log-missing-body { color: var(--color-muted) !important; font-style: italic; }
 
+/* Admin overview: monthly revenue panel */
+.admin-metric-revenue { border-color: color-mix(in srgb, var(--color-accent) 28%, var(--color-line)); }
+.admin-metric-revenue strong { color: var(--color-brand); }
+.admin-revenue-panel { margin-top: 16px; }
+.admin-revenue-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.admin-revenue-head h2 { margin: 0 0 4px; }
+.admin-revenue-total { font: 800 18px var(--font-display); color: var(--color-brand); white-space: nowrap; }
+.admin-revenue-list { display: grid; gap: 10px; }
+.admin-revenue-row { display: grid; grid-template-columns: 160px minmax(0, 1fr) 120px; align-items: center; gap: 14px; padding: 8px 0; border-bottom: 1px solid var(--color-line); }
+.admin-revenue-row:last-child { border-bottom: 0; }
+.admin-revenue-month { display: grid; gap: 2px; }
+.admin-revenue-month b { font-size: 13px; color: var(--color-ink); }
+.admin-revenue-month small { font-size: 11px; color: var(--color-muted); }
+.admin-revenue-bar-wrap { height: 10px; border-radius: 99px; background: var(--color-band); overflow: hidden; }
+.admin-revenue-bar { height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--color-brand), var(--color-accent)); transition: width .25s ease; }
+.admin-revenue-amt { text-align: right; font: 700 13px var(--font-display); color: var(--color-ink); }
+
 @media (max-width: 1050px) {
   .comm-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 700px) {
   .comm-audience-grid, .comm-cta-row { grid-template-columns: 1fr; }
+  .admin-revenue-row { grid-template-columns: 1fr auto; }
+  .admin-revenue-bar-wrap { grid-column: 1 / -1; order: 3; }
 }
