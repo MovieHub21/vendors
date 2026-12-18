@@ -1,7 +1,7 @@
 // POST /functions/v1/create-store  { name, slug, category, city?, state?, phone? }  →  { store }
 // Stores are created here (never from the browser) so the username rules and one-store-per-vendor rule are enforced.
 import { HttpError, readJsonObject } from "../_shared/http.ts";
-import { adminClient, requireUser, route } from "../_shared/runtime.ts";
+import { adminClient, enforceRateLimit, requireUser, route } from "../_shared/runtime.ts";
 import { cleanPhone } from "../_shared/seoFields.ts";
 import { parseStoreInput } from "../_shared/validation.ts";
 
@@ -10,6 +10,7 @@ const COLUMNS = "id, slug, name, category, city, state, is_published, status";
 Deno.serve(
   route(["POST"], async (req) => {
     const user = await requireUser(req);
+    await enforceRateLimit(`create_store:user:${user.id}`, 5, 900, "Too many store creation attempts. Please wait a few minutes.");
     const body = await readJsonObject(req);
     const input = parseStoreInput(body);
     const phone = cleanPhone(body.phone, "Phone");

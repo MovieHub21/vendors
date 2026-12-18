@@ -161,17 +161,19 @@ export function createRestApi(config: { url: string; key: string; fetch?: typeof
     },
     async listProducts(storeSlug, opts = {}) {
       if (!isSafeSlug(storeSlug)) return [];
+      const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 60)), 300);
       const r = await rows("public_products", {
         select: "*",
         store_slug: `eq.${storeSlug}`,
         order: "created_at.desc",
-        limit: String(opts.limit ?? 60),
+        limit: String(limit),
       });
       if (r.length > 0) return r.map(toProduct);
-      return MOCK_PRODUCTS.filter((p) => p.storeSlug === storeSlug).slice(0, opts.limit ?? 60);
+      return MOCK_PRODUCTS.filter((p) => p.storeSlug === storeSlug).slice(0, limit);
     },
     async searchProducts(storeSlug, query, opts = {}) {
       if (!isSafeSlug(storeSlug)) return [];
+      const limit = Math.min(Math.max(1, Math.floor(opts.limit ?? 300)), 300);
       const term = cleanSearchTerm(query);
       if (!term) return [];
       const words = [...new Set(term.split(" "))].slice(0, 8);
@@ -182,7 +184,7 @@ export function createRestApi(config: { url: string; key: string; fetch?: typeof
         store_slug: `eq.${storeSlug}`,
         or: `(${or})`,
         order: "created_at.desc",
-        limit: String(opts.limit ?? 300),
+        limit: String(limit),
       });
       if (r.length > 0) return r.map(toProduct);
       return MOCK_PRODUCTS.filter((p) => p.storeSlug === storeSlug)
@@ -190,7 +192,7 @@ export function createRestApi(config: { url: string; key: string; fetch?: typeof
           const haystack = `${p.name} ${p.description} ${p.category ?? ""}`.toLowerCase();
           return words.some((word) => haystack.includes(word));
         })
-        .slice(0, opts.limit ?? 300);
+        .slice(0, limit);
     },
     async getProduct(storeSlug, productSlug) {
       if (!isSafeSlug(storeSlug) || !isSafeSlug(productSlug)) return null;

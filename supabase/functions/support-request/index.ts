@@ -1,10 +1,13 @@
 // Public support intake; messages are stored server-side and only the admin console can read them.
-import { bearerToken, HttpError, readJsonObject } from "../_shared/http.ts";
-import { adminClient, route } from "../_shared/runtime.ts";
+import { bearerToken, clientIp, HttpError, readJsonObject } from "../_shared/http.ts";
+import { adminClient, enforceRateLimit, route } from "../_shared/runtime.ts";
 
 const text = (value: unknown, max: number) => typeof value === "string" ? value.trim().slice(0, max) : "";
 
 Deno.serve(route(["POST"], async (req) => {
+  const ip = clientIp(req);
+  await enforceRateLimit(`support:ip:${ip}`, 5, 900, "Too many messages sent. Please wait 15 minutes before sending another.");
+
   const body = await readJsonObject(req);
   const name = text(body.name, 120);
   const email = text(body.email, 254).toLowerCase();
@@ -15,6 +18,7 @@ Deno.serve(route(["POST"], async (req) => {
   if (name.length < 1 || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]{2,}$/.test(email) || !topic || message.length < 5) {
     throw new HttpError(400, "invalid_input", "Enter your name, a valid email, a topic and a message of at least 5 characters.");
   }
+  await enforceRateLimit(`support:email:${email}`, 4, 3600, "Too many messages from this email address. Please wait before sending another.");
   if (!["general", "store_report", "vendor_complaint"].includes(requestType)) throw new HttpError(400, "invalid_input", "Choose a valid request type.");
   if (requestType !== "general" && (!/^\+?[0-9 ()-]{5,30}$/.test(phone) || phone.replace(/\D/g, "").length < 5)) {
     throw new HttpError(400, "invalid_input", "Enter a valid phone number with its country code.");

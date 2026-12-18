@@ -35,6 +35,8 @@ const SECURITY_HEADERS = {
   "X-Content-Type-Options": "nosniff",
   "Referrer-Policy": "strict-origin-when-cross-origin",
   "X-Frame-Options": "SAMEORIGIN",
+  "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+  "Strict-Transport-Security": "max-age=63072000; includeSubDomains; preload",
 };
 
 /** JSON that is safe inside an inline <script>: a vendor's text can never close the tag. */
@@ -73,8 +75,9 @@ export async function handlePublicRequest(request: Request, deps: EdgeDeps): Pro
   if (request.method !== "GET" && request.method !== "HEAD") return deps.assets(request);
   const url = new URL(request.url);
 
-  // One URL per page: lowercase, no trailing slash. (Spec: lowercase, readable, no duplicate versions.)
-  const clean = url.pathname.length > 1 ? url.pathname.replace(/\/+$/, "").toLowerCase() : "/";
+  // One URL per page: lowercase, no duplicate/trailing slashes (collapsing `//` also prevents protocol-relative open redirects).
+  const collapsed = url.pathname.replace(/\/{2,}/g, "/");
+  const clean = collapsed.length > 1 ? collapsed.replace(/\/+$/, "").toLowerCase() : "/";
   if (clean !== url.pathname && !/\.[a-z0-9]+$/i.test(clean)) {
     return new Response(null, {
       status: 301,
@@ -86,6 +89,12 @@ export async function handlePublicRequest(request: Request, deps: EdgeDeps): Pro
   try {
     // ---- dynamic sitemaps
     if (path === "/sitemap.xml" || path === "/sitemaps/stores.xml" || /^\/sitemaps\/products-\d+\.xml$/.test(path)) {
+      if (path.startsWith("/sitemaps/products-")) {
+        const pageNum = Number(/products-(\d+)/.exec(path)![1]);
+        if (!Number.isInteger(pageNum) || pageNum < 1 || pageNum > 1000) {
+          return respond(request, "Not found", 404, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": NOT_FOUND_CACHE });
+        }
+      }
       const xml =
         path === "/sitemap.xml"
           ? await buildSitemapIndex(deps.api, SITE.url)

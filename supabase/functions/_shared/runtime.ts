@@ -39,6 +39,35 @@ export async function requireUser(req: Request): Promise<User> {
   return data.user;
 }
 
+/**
+ * Distributed Postgres-backed rate limiter across all edge isolates.
+ * Fails open only if the RPC has not been migrated yet (42883), never bypassing explicit limits once installed.
+ */
+export async function enforceRateLimit(
+  key: string,
+  max: number,
+  windowSeconds: number,
+  message = "Too many requests. Please wait a moment and try again.",
+): Promise<void> {
+  const { data, error } = await adminClient().rpc("check_rate_limit", {
+    p_key: key.slice(0, 200),
+    p_max: max,
+    p_window_seconds: windowSeconds,
+  });
+  if (error) {
+    // If migration 20261218000100 hasn't been applied yet, log and continue rather than breaking all endpoints.
+    if (error.code === "42883" || error.code === "PGRST202") {
+      console.warn("rate_limit RPC unavailable:", error.message);
+      return;
+    }
+    throw new HttpError(500, "internal_error", error.message);
+  }
+  const result = data as { allowed?: boolean; retry_after?: number } | null;
+  if (result && result.allowed === false) {
+    throw new HttpError(429, "rate_limited", message);
+  }
+}
+
 export function allowedOrigins(): string[] {
   const site = Deno.env.get("SITE_URL");
   const extra = (Deno.env.get("ALLOWED_ORIGINS") ?? "")

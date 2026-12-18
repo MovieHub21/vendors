@@ -1,11 +1,15 @@
 // POST /functions/v1/check-slug  { slug }  →  { slug, available, reason? }
-import { HttpError, readJsonObject } from "../_shared/http.ts";
-import { adminClient, requireUser, route } from "../_shared/runtime.ts";
+import { clientIp, HttpError, readJsonObject } from "../_shared/http.ts";
+import { adminClient, enforceRateLimit, requireUser, route } from "../_shared/runtime.ts";
 import { normaliseSlug, slugFormatProblem } from "../_shared/validation.ts";
 
 Deno.serve(
   route(["POST"], async (req) => {
-    await requireUser(req);
+    const user = await requireUser(req);
+    await Promise.all([
+      enforceRateLimit(`check_slug:user:${user.id}`, 40, 60, "Too many username checks. Please wait a moment."),
+      enforceRateLimit(`check_slug:ip:${clientIp(req)}`, 60, 60, "Too many username checks. Please wait a moment."),
+    ]);
     const body = await readJsonObject(req);
     const slug = normaliseSlug(body.slug);
 

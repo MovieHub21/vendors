@@ -47,3 +47,14 @@ export const bearerToken = (req: Request): string | null => {
   const m = /^Bearer\s+(.+)$/i.exec(req.headers.get("Authorization") ?? "");
   return m ? m[1].trim() : null;
 };
+
+/** Best-effort client IP from standard proxy headers, normalised to a safe short key fragment. */
+export function clientIp(req: Request): string {
+  const forwarded = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  const raw =
+    req.headers.get("cf-connecting-ip")?.trim() ||
+    req.headers.get("x-real-ip")?.trim() ||
+    forwarded ||
+    "unknown";
+  return raw.replace(/[^a-zA-Z0-9.:_-]/g, "").slice(0, 64) || "unknown";
+}

@@ -3,11 +3,12 @@
 import { HttpError } from "../_shared/http.ts";
 import { newReference } from "../_shared/payments.ts";
 import { createPaystackClient } from "../_shared/paystack.ts";
-import { adminClient, env, requireUser, route } from "../_shared/runtime.ts";
+import { adminClient, enforceRateLimit, env, requireUser, route } from "../_shared/runtime.ts";
 
 Deno.serve(
   route(["POST"], async (req) => {
     const user = await requireUser(req);
+    await enforceRateLimit(`sub_init:user:${user.id}`, 10, 900, "Too many payment attempts. Please wait a few minutes and try again.");
     if (!user.email) throw new HttpError(400, "email_required", "Your account needs an email address.");
     const db = adminClient();
 

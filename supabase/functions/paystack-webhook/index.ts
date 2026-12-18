@@ -10,10 +10,20 @@ import { json } from "../_shared/http.ts";
 import { verifyPaystackSignature, verifyPaystackWebhookSignature } from "../_shared/paystack.ts";
 import { adminClient, env } from "../_shared/runtime.ts";
 
+const MAX_WEBHOOK_BYTES = 65_536;
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method !== "POST") return json({ error: "method_not_allowed" }, 405);
 
+  const contentLength = Number(req.headers.get("content-length") ?? "0");
+  if (Number.isFinite(contentLength) && contentLength > MAX_WEBHOOK_BYTES) {
+    return json({ error: "body_too_large" }, 413);
+  }
+
   const raw = new Uint8Array(await req.arrayBuffer());
+  if (raw.byteLength > MAX_WEBHOOK_BYTES) {
+    return json({ error: "body_too_large" }, 413);
+  }
   const webhookHeader = req.headers.get("paystack-signature");
   // Paystack's current signing secret (whsec_...) signs `timestamp.rawBody`.
   // Fall back to the older API-secret signature only for deliveries without the new header.
